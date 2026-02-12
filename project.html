@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>Coder Clicker: Exponential Rebirth</title>
+    <style>
+        :root { --main: #4ec9b0; --bg: #1e1e1e; }
+        body { background: var(--bg); color: #d4d4d4; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden; }
+        #game-container { text-align: center; border: 2px solid #3c3c3c; padding: 25px; background: #252526; border-radius: 20px; width: 500px; position: relative; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+        .stat-main { font-size: 42px; margin: 10px 0; color: #ce9178; font-weight: bold; }
+        #main-btn { background: #0e639c; color: white; border: none; padding: 20px; width: 100%; font-size: 24px; cursor: pointer; border-radius: 12px; border-bottom: 5px solid #064069; margin-bottom: 10px; }
+        #main-btn:active { transform: translateY(3px); border-bottom: 2px solid #064069; }
+        .shop-item { background: #333; padding: 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; margin-bottom: 5px; border: 1px solid #444; }
+        .shop-item:hover { background: #444; }
+        .price { color: #f1c40f; font-weight: bold; }
+        #ach-container { margin-top: 15px; background: #1a1a1a; padding: 10px; border-radius: 10px; height: 80px; overflow-y: auto; }
+        .ach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .ach-card { background: #2a2a2a; padding: 5px; border-radius: 4px; font-size: 11px; opacity: 0.3; }
+        .ach-card.unlocked { opacity: 1; background: #2d4a3e; border: 1px solid var(--main); }
+        #rebirth-ui { background: #4b2c6d; padding: 15px; border-radius: 10px; margin-bottom: 10px; display: none; border: 2px solid #9b59b6; }
+        .rb-price { color: #ff79c6; font-weight: bold; font-size: 18px; }
+        #menu-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(30,30,30,0.95); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; border-radius: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="menu-screen">
+            <h2 style="color: var(--main);">המשחק נטען</h2>
+            <div id="menu-stats" style="margin-bottom: 20px;"></div>
+            <button onclick="resume()" style="padding: 15px 30px; background: #2ecc71; border: none; color: white; cursor: pointer; border-radius: 8px;">המשך ▶️</button>
+            <button onclick="hardReset()" style="margin-top: 10px; background: none; border: 1px solid #666; color: #666; cursor: pointer;">אפס הכל</button>
+        </div>
+
+        <h1>Coder Ultimate 💻</h1>
+        
+        <div id="rebirth-ui">
+            <div style="margin-bottom: 8px;">מוכן ללידה מחדש?</div>
+            <div style="font-size: 12px; margin-bottom: 5px;">מחיר נוכחי: <span class="rb-price" id="rb-cost-display">50,000</span></div>
+            <button onclick="doRebirth()" style="background: #8e44ad; color: white; border: none; padding: 10px; width: 100%; cursor: pointer; font-weight: bold; border-radius: 5px;">בצע REBIRTH (+10% רווח)</button>
+        </div>
+
+        <div class="stat-main" id="code-display">0</div>
+        <div style="font-size: 14px; color: #888; margin-bottom: 10px;">
+            CPS: <span id="cps-val">0</span> | CPC: <span id="cpc-val">1</span> | RB: <span id="rb-val">0</span>
+        </div>
+
+        <button id="main-btn">קודד עכשיו!</button>
+
+        <div class="shop">
+            <div class="shop-item" onclick="buy('click', 50, 1)"><span>⌨️ מקלדת (+1 קליק)</span> <span class="price" id="p-click">50</span></div>
+            <div class="shop-item" onclick="buy('coffee', 15, 1)"><span>☕ קפה (+1 לשנייה)</span> <span class="price" id="p-coffee">15</span></div>
+            <div class="shop-item" onclick="buy('ai', 200, 10)"><span>🤖 AI (+10 לשנייה)</span> <span class="price" id="p-ai">200</span></div>
+        </div>
+
+        <div id="ach-container"><div class="ach-grid" id="ach-list"></div></div>
+        <button onclick="openMenu()" style="margin-top: 10px; background: none; border: none; color: #555; cursor: pointer; text-decoration: underline; font-size: 12px;">שמור וצא</button>
+    </div>
+
+    <script>
+        // משתנים גלובליים
+        let g = { 
+            lines: 0, clicks: 0, baseCps: 0, baseCpc: 1, mult: 1, 
+            rbCount: 0, rbMult: 1, disc: 1, rbPrice: 50000,
+            items: { coffee: 0, ai: 0, click: 0 }, 
+            prices: { coffee: 15, ai: 200, click: 50 }, 
+            unlocked: [] 
+        };
+        let isPaused = false;
+
+        // בניית 40 הישגים
+        const achs = [];
+        [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 5000000].forEach((v, i) => achs.push({ id: `c${i}`, n: `קודאי ${i+1}`, cond: () => g.lines >= v }));
+        for(let i=1; i<=10; i++) achs.push({ id: `f${i}`, n: `קפה ${i}`, cond: () => g.items.coffee >= i*5 });
+        for(let i=1; i<=10; i++) achs.push({ id: `a${i}`, n: `בוט ${i}`, cond: () => g.items.ai >= i*3 });
+        for(let i=1; i<=10; i++) achs.push({ id: `cl${i}`, n: `קליק ${i}`, cond: () => g.clicks >= i*100 });
+
+        const achList = document.getElementById('ach-list');
+        achs.forEach(a => {
+            const d = document.createElement('div');
+            d.id = a.id; d.className = 'ach-card';
+            d.innerHTML = `<b>${a.n}</b>`;
+            achList.appendChild(d);
+        });
+
+        document.getElementById('main-btn').addEventListener('click', () => {
+            if(isPaused) return;
+            g.lines += (g.baseCpc * g.mult * g.rbMult);
+            g.clicks++;
+            update();
+        });
+
+        function buy(type, base, pwr) {
+            let cost = Math.floor(g.prices[type] * g.disc);
+            if (g.lines >= cost) {
+                g.lines -= cost;
+                g.items[type]++;
+                if(type === 'click') g.baseCpc += pwr; else g.baseCps += pwr;
+                g.prices[type] = Math.floor(base * Math.pow(1.18, g.items[type]));
+                update();
+            }
+        }
+
+        function update() {
+            achs.forEach(a => {
+                if(!g.unlocked.includes(a.id) && a.cond()) {
+                    g.unlocked.push(a.id);
+                    const el = document.getElementById(a.id);
+                    if(el) el.classList.add('unlocked');
+                    g.mult += 0.05;
+                }
+            });
+
+            document.getElementById('code-display').innerText = Math.floor(g.lines).toLocaleString();
+            document.getElementById('cps-val').innerText = (g.baseCps * g.mult * g.rbMult).toFixed(1);
+            document.getElementById('cpc-val').innerText = (g.baseCpc * g.mult * g.rbMult).toFixed(1);
+            document.getElementById('rb-val').innerText = g.rbCount;
+            document.getElementById('rb-cost-display').innerText = Math.floor(g.rbPrice).toLocaleString();
+            
+            document.getElementById('p-click').innerText = Math.floor(g.prices.click * g.disc).toLocaleString();
+            document.getElementById('p-coffee').innerText = Math.floor(g.prices.coffee * g.disc).toLocaleString();
+            document.getElementById('p-ai').innerText = Math.floor(g.prices.ai * g.disc).toLocaleString();
+            
+            // הצגת UI של Rebirth רק אם יש מספיק קוד
+            document.getElementById('rebirth-ui').style.display = g.lines >= g.rbPrice ? 'block' : 'none';
+        }
+
+        function doRebirth() {
+            if(g.lines >= g.rbPrice) {
+                if(confirm(`בצע Rebirth? זה יאפס את הקוד והשדרוגים שלך בתמורה לבונוס קבוע. המחיר הבא יהיה גבוה יותר!`)) {
+                    g.rbCount++;
+                    g.rbMult += 0.1; 
+                    g.disc *= 0.9;
+                    g.rbPrice *= 2.5; // המחיר עולה פי 2.5 בכל פעם
+                    
+                    // איפוס שדרוגים
+                    g.lines = 0; g.baseCps = 0; g.baseCpc = 1;
+                    g.items = { coffee: 0, ai: 0, click: 0 };
+                    g.prices = { coffee: 15, ai: 200, click: 50 };
+                    
+                    update();
+                    save();
+                }
+            }
+        }
+
+        function openMenu() {
+            isPaused = true;
+            document.getElementById('menu-stats').innerHTML = `קוד: ${Math.floor(g.lines).toLocaleString()}<br>קליקים: ${g.clicks}<br>הישגים: ${g.unlocked.length}/40<br>Rebirths: ${g.rbCount}`;
+            document.getElementById('menu-screen').style.display = 'flex';
+            save();
+        }
+
+        function save() { localStorage.setItem('coder_v3', JSON.stringify(g)); }
+        function resume() { isPaused = false; document.getElementById('menu-screen').style.display = 'none'; }
+        function hardReset() { if(confirm("למחוק הכל?")) { localStorage.clear(); location.reload(); } }
+
+        setInterval(() => { if(!isPaused) { g.lines += (g.baseCps * g.mult * g.rbMult) / 10; update(); } }, 100);
+        
+        // טעינת שמירה
+        const saved = localStorage.getItem('coder_v3');
+        if(saved) {
+            g = JSON.parse(saved);
+            g.unlocked.forEach(id => {
+                const el = document.getElementById(id);
+                if(el) el.classList.add('unlocked');
+            });
+            openMenu();
+        }
+        update();
+    </script>
+</body>
+</html>
